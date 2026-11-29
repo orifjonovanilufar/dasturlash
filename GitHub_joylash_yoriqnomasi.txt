@@ -1,0 +1,48 @@
+RAQAMLI TA'LIM PLATFORMASINI GITHUB PAGES'GA JOYLASH
+(© Orifjonova Nilufar)
+
+Bu papkadagi hamma narsa — tayyor sayt:
+  index.html            — platforma bosh sahifasi (fanlar katalogi)
+  manifest.webmanifest  — telefon ilovasi sozlamasi
+  sw.js                 — internetsiz ishlash (oflayn)
+  icons/                — ilova belgilari
+  web/  backend/  mbaza/ — fanlar resurslari
+
+1-QADAM. GitHub akkaunti
+  1) github.com saytiga kiring → «Sign up».
+  2) Email, parol va foydalanuvchi nomini (masalan: orifjonova-nilufar) o'zingiz kiriting.
+
+2-QADAM. Repozitoriy yaratish
+  1) Yuqori o'ng burchakdagi «+» → «New repository».
+  2) Repository name: raqamli-talim
+  3) «Public» ni tanlang → «Create repository».
+
+3-QADAM. Fayllarni yuklash
+  1) «uploading an existing file» havolasini bosing.
+  2) Shu papkaning ICHIDAGI hamma fayl va papkalarni (index.html, manifest.webmanifest,
+     sw.js, icons, web, backend, mbaza) belgilab, brauzer oynasiga sudrab tashlang.
+     (Papkaning o'zini emas — ichidagilarni!)
+  3) Yuklanib bo'lgach, pastdagi «Commit changes» tugmasini bosing.
+
+4-QADAM. Saytni yoqish
+  1) Repozitoriyda «Settings» → chap menyuda «Pages».
+  2) Source: «Deploy from a branch», Branch: «main», papka: «/ (root)» → «Save».
+  3) 1–3 daqiqadan keyin sahifa tepasida manzil chiqadi:
+       https://<foydalanuvchi-nomingiz>.github.io/raqamli-talim/
+  4) Shu manzilni o'quvchilarga yuboring (Telegram guruhga, QR-kod qilib doskaga).
+
+5-QADAM. Telefonga ilova sifatida o'rnatish (o'quvchilar uchun)
+  Android (Chrome): saytni oching → «📲 Ilovani o'rnatish» tugmasi
+                    yoki menyu (⋮) → «Ilovani o'rnatish».
+  iPhone (Safari):  «Ulashish» (□↑) → «Bosh ekranga qo'shish».
+
+MUHIM:
+  * Platformadagi resurslarda Telegram bot tokeni YO'Q (xavfsizlik uchun).
+    Telegram xabarlarini endi Google Apps Script o'zi yuboradi — buning uchun
+    Code.gs.txt ning eng yangi matnini Apps Script'ga qo'yib, «Новая версия»
+    bilan qayta joylashtiring (havola o'zgarmaydi).
+  * Sayt hammaga ochiq bo'ladi. O'qituvchi paroli (hozir 0898) qisqa — jurnalni
+    begonalardan himoyalash uchun uni kamida 8 belgili parolga almashtirish tavsiya
+    etiladi (aytsangiz, barcha resurslarda va Code.gs da birdaniga almashtirib beraman).
+  * Resurs yangilanganda: GitHub'da shu faylni qayta yuklang («Add file → Upload files»),
+    eski fayl avtomatik almashtiriladi.
