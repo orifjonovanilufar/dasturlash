@@ -214,6 +214,7 @@ h2.sec{font-size:20px}
 @media print{.bnav,.more,.top,.tabs,.side,.foot,.noprint{display:none!important}body{background:#fff}}
 pre.cd{background:#1e1e2e;color:#e6edf3;padding:12px 14px;border-radius:10px;overflow-x:auto;font:13.5px/1.5 Consolas,'Courier New',monospace;white-space:pre;margin:10px 0;text-align:left}
 .sl .scr pre.cd{font-size:15px}
+.kerr{margin:10px 0 0;background:#fff1f2;border:2px solid #fda4af;color:#9f1239;border-radius:12px;padding:10px 14px;font-size:14.5px;line-height:1.5}.kerr div{margin-top:4px}.kerr span{font-weight:800;color:#be123c}body.dark .kerr{background:#3b0d16;color:#fecdd3;border-color:#9f1239}
 </style>
 <style>
 /* ===== FX: animatsiya va effektlar ===== */
@@ -1126,14 +1127,44 @@ function tNaz(x){
 }
 function editor(start, checks, key){
   $('#tab').insertAdjacentHTML('beforeend', `<div class="tbar"><button class="btn" onclick="runEd()">▶ Ishga tushirish</button>${checks?'<button class="btn g" onclick="checkEd()">✔ Tekshirish</button>':''}<button class="btn o" onclick="resetEd()">↺ Asl holiga</button><span style="color:var(--mut);font-size:13px;align-self:center">Kod avtomatik saqlanadi · Tab — chekinish</span></div>
-  <div class="ed"><textarea id="src" spellcheck="false"></textarea><iframe id="out" sandbox="allow-scripts allow-same-origin allow-forms allow-modals" title="Natija"></iframe></div><ul class="checks" id="chk"></ul>`);
+  <div class="ed"><textarea id="src" spellcheck="false"></textarea><iframe id="out" sandbox="allow-scripts allow-same-origin allow-forms allow-modals" title="Natija"></iframe></div><div id="kerr" class="kerr" hidden></div><ul class="checks" id="chk"></ul>`);
   const ta = $('#src'); let saved=null; try{ saved = localStorage.getItem('fe_code_'+key); }catch(e){}
   ta.value = saved || start; ta.dataset.start = start; ta.dataset.key = key;
   ta.addEventListener('keydown', e=>{ if(e.key=='Tab'){ e.preventDefault(); const s=ta.selectionStart; ta.value=ta.value.slice(0,s)+'  '+ta.value.slice(ta.selectionEnd); ta.selectionStart=ta.selectionEnd=s+2; } });
   let t; ta.addEventListener('input', ()=>{ clearTimeout(t); t=setTimeout(()=>{ runEd(); try{localStorage.setItem('fe_code_'+key, ta.value)}catch(e){} }, 700); });
   window._checks = checks; runEd();
 }
-function runEd(){ return new Promise(res=>{ const f=$('#out'); f.onload=()=>res(); f.srcdoc=$('#src').value; }); }
+const IMGFIX = `<script>(function(){function ph(u){var h=0;for(var i=0;i<u.length;i++)h=(h*31+u.charCodeAt(i))%360;var n=(u.split('/').filter(Boolean).pop()||'rasm').slice(0,24);return 'data:image/svg+xml;charset=utf-8,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="400" height="240" viewBox="0 0 400 240"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="hsl('+h+',70%,62%)"/><stop offset="1" stop-color="hsl('+((h+60)%360)+',70%,42%)"/></linearGradient></defs><rect width="400" height="240" fill="url(#g)"/><circle cx="300" cy="70" r="30" fill="#fff8"/><path d="M0 240 L120 120 L200 190 L270 130 L400 240Z" fill="#0004"/><text x="20" y="40" font-family="Arial" font-size="20" fill="#fff">Rasm: '+n.replace(/[<&>]/g,'')+'</text></svg>');}addEventListener('error',function(e){var t=e.target;if(t&&t.tagName==='IMG'&&!/^data:/.test(t.getAttribute('src')||'')){t.src=ph(t.getAttribute('src')||'rasm');}},true);})();<\/script>`;
+const ERRCATCH = `<script>window.addEventListener('error',function(e){try{parent.postMessage({kodErr:String(e.message||''),line:e.lineno||0},'*')}catch(_){}});<\/script>`;
+function withFix(c){ const F=ERRCATCH+IMGFIX; return /<head[^>]*>/i.test(c) ? c.replace(/<head[^>]*>/i, m=>m+F) : F + c; }
+const EVN=['click','dblclick','mouseenter','mouseleave','mouseover','mouseout','mousemove','mousedown','mouseup','keydown','keyup','keypress','input','change','submit','load','scroll','resize','focus','blur','contextmenu','wheel','touchstart','touchend','DOMContentLoaded'];
+function kodTahlil(code){
+  const h=[]; const lines=code.split('\n');
+  lines.forEach((l,i)=>{
+    const m=l.match(/addEventListener\(\s*['"]([^'"]+)['"]/); if(m && !EVN.includes(m[1])){ const near=EVN.find(x=>x.toLowerCase()===m[1].toLowerCase())||EVN.find(x=>x.startsWith(m[1].slice(0,3).toLowerCase())); h.push([i+1,`'${m[1]}' degan hodisa yoʻq`+(near?` — '${near}' boʻlishi kerak`:'')+'. Hodisa nomlari kichik harfda va aniq yoziladi.']); }
+    const st=[...l.matchAll(/[.\s]style\.([a-zA-Z]+)/g)]; st.forEach(x=>{ if(!(x[1] in document.body.style)) h.push([i+1,`style.${x[1]} degan xossa yoʻq. Masalan: style.background, style.color, style.left.`]); });
+    if(/\bif\s*\([^=!<>]*[^=!<>]=[^=][^)]*\)/.test(l)) h.push([i+1,'Shartda bitta «=» yozilgan. Solishtirish uchun «===» yozing.']);
+    if(/\b(box|robot|btn|document)\s+(style|addEventListener|querySelector|textContent)\b/.test(l)) h.push([i+1,'Nuqta tushib qolgan: masalan «box.style», «box.addEventListener».']);
+  });
+  const decl={}; lines.forEach((l,i)=>{ const m=l.match(/^\s*(let|const|var)\s+(.+?);?\s*$/); if(!m) return; m[2].split(',').forEach(p=>{ const n=(p.split('=')[0]||'').trim(); if(!/^[A-Za-z_$][\w$]*$/.test(n)) return; if(decl[n]) h.push([i+1,`«${n}» oʻzgaruvchisi ${decl[n]}-qatorda allaqachon eʼlon qilingan — bu qatordagi «${m[1]}» ni olib tashlang.`]); else decl[n]=i+1; }); });
+  return h;
+}
+function errUz(m){
+  let r;
+  if(r=m.match(/Identifier '(.+?)' has already been declared/)) return `«${r[1]}» ikki marta eʼlon qilingan (let/const). Ikkinchisini olib tashlang.`;
+  if(r=m.match(/(.+?) is not defined/)) return `«${r[1].replace(/^Uncaught ReferenceError: /,'')}» topilmadi — nomi toʻgʻri yozilganini yoki eʼlon qilinganini tekshiring.`;
+  if(/Unexpected end of input/.test(m)) return 'Qavs yoki qoʻshtirnoq yopilmagan: «}», «)» yoki «\'» yetishmayapti.';
+  if(/Invalid or unexpected token|Unterminated string/.test(m)) return 'Qoʻshtirnoq yopilmagan yoki notoʻgʻri belgi bor.';
+  if(/Unexpected token|Unexpected identifier|missing \)/.test(m)) return 'Yozuvda xato: ortiqcha yoki yetishmayotgan belgi (nuqta, qavs, vergul) bor.';
+  if(/Invalid left-hand side in assignment/.test(m)) return 'Tenglikning chap tomoni notoʻgʻri: masalan «box.style/left» emas, «box.style.left» boʻlishi kerak.';
+  if(r=m.match(/(.+?) is not a function/)) return `«${r[1].replace(/^Uncaught TypeError: /,'')}» buyruq emas — nomi (katta-kichik harf) toʻgʻri yozilganini tekshiring.`;
+  if(/Cannot read propert|Cannot set propert|of null/.test(m)) return 'Element topilmadi (null): querySelector dagi nom yoki id ni tekshiring.';
+  return m;
+}
+function showKodErr(list){ const b=document.getElementById('kerr'); if(!b) return; if(!list.length){ b.hidden=true; b.innerHTML=''; return; } list=list.slice().sort((p,q)=>p[0]-q[0]); b.hidden=false; b.innerHTML='<b>⚠ Kodda xato bor — shuning uchun natija oʻzgarmayapti:</b>'+list.map(x=>`<div>${x[0]?`<span>${x[0]}-qator:</span> `:''}${esc(x[1])}</div>`).join(''); }
+let _kodErrs=[];
+window.addEventListener('message',e=>{ const d=e.data; if(!d||typeof d.kodErr!=='string') return; const ta=document.getElementById('src'); if(!ta) return; _kodErrs.push([0,errUz(d.kodErr.replace(/^Uncaught (SyntaxError|ReferenceError|TypeError): /,''))]); showKodErr(_kodErrs.concat(kodTahlil(ta.value))); });
+function runEd(){ _kodErrs=[]; showKodErr(kodTahlil($('#src').value)); return new Promise(res=>{ const f=$('#out'); f.onload=()=>res(); f.srcdoc=withFix($('#src').value); }); }
 function resetEd(){ const ta=$('#src'); if(confirm('Kodni asl holiga qaytarasizmi?')){ ta.value=ta.dataset.start; try{localStorage.removeItem('fe_code_'+ta.dataset.key)}catch(e){} runEd(); } }
 async function checkEd(){
   await runEd(); await new Promise(r=>setTimeout(r,150));
@@ -2377,6 +2408,290 @@ const _save = window.save;
 window.save = function(){ _save(); try{ if(S.name&&S.group) localStorage.setItem('plt_me', JSON.stringify({n:S.name,g:S.group,k:S.kod||''})); }catch(e){} };
 if(/^https?:/.test(location.protocol) && FAN.platform!==false){ const lg=document.querySelector('.top .logo'); if(lg) lg.insertAdjacentHTML('beforebegin', `<a class="pltb" href="../" title="Platforma bosh sahifasi">🏠</a>`); }
 document.body.insertAdjacentHTML('beforeend', `<div class="cpy">© 2026 Orifjonova Nilufar · Barcha huquqlar himoyalangan</div>`);
+})();
+
+</script>
+<script>
+/* Web interfeys: indikator bo'yicha amaliy topshiriqlar (har indikator oxirida) */
+window.INDT = {
+"AC1.1": {
+  t: "Birinchi web sahifam: mijoz va server",
+  v: ["Sahifaga sarlavha bering: <title> ichida «Mening sahifam» so'zi bo'lsin", "<h1> sarlavhasida «Web interfeys» so'zlari bo'lsin", "<p> abzasida «server» so'zi qatnashgan kamida 1 gap yozing", "https:// bilan boshlanadigan havola (<a href>) qo'shing"],
+  s: "<!DOCTYPE html>\n<html lang=\"uz\">\n<head>\n  <meta charset=\"UTF-8\">\n  <title></title>\n</head>\n<body>\n  <\!-- shu yerga yozing -->\n\n</body>\n</html>",
+  c: [["/mening sahifam/i.test(doc.title)", "<title> ichida «Mening sahifam» bo'lsin"],
+      ["(()=>{const h=doc.querySelector('h1');return !!h&&/web interfeys/i.test(h.textContent)})()", "<h1> ichida «Web interfeys» yozilmagan"],
+      ["[...doc.querySelectorAll('p')].some(p=>/server/i.test(p.textContent))", "<p> ichida «server» so'zi topilmadi"],
+      ["!!doc.querySelector('a[href^=\"https://\"]')", "https:// bilan boshlanadigan havola yo'q"]]
+},
+"AC1.2": {
+  t: "Interfeys komponentlari: sayt qismlari",
+  v: ["<header> ichida sayt nomi (<h1>) bo'lsin", "<nav> ichida kamida 3 ta havola bo'lsin", "<main> ichida kamida bitta <h2> va <p> bo'lsin", "<footer> ichida © belgisi bo'lsin"],
+  s: "<!DOCTYPE html>\n<html lang=\"uz\">\n<head>\n  <meta charset=\"UTF-8\">\n  <title>Komponentlar</title>\n</head>\n<body>\n  <\!-- header, nav, main, footer -->\n\n</body>\n</html>",
+  c: [["!!doc.querySelector('header h1')", "<header> ichida <h1> yo'q"],
+      ["doc.querySelectorAll('nav a').length>=3", "<nav> ichida 3 ta havola bo'lishi kerak"],
+      ["!!doc.querySelector('main h2')&&!!doc.querySelector('main p')", "<main> ichida <h2> va <p> bo'lsin"],
+      ["(()=>{const f=doc.querySelector('footer');return !!f&&f.textContent.includes('©')})()", "<footer> ichida © belgisi yo'q"]]
+},
+"AC1.3": {
+  t: "Interfeys tuzilmasi: sahifa sxemasi (wireframe)",
+  v: ["Sahifada <header>, <main> va <footer> bo'lsin", "<main> yonida yon panel — <aside> bo'lsin", "<main> ichida kamida 2 ta <section> bo'lsin", "Har bir <section> ichida <h2> sarlavha bo'lsin"],
+  s: "<!DOCTYPE html>\n<html lang=\"uz\">\n<head>\n  <meta charset=\"UTF-8\">\n  <title>Tuzilma</title>\n  <style>\n    header, main, aside, footer, section { border: 2px dashed #888; margin: 6px; padding: 10px; }\n  </style>\n</head>\n<body>\n  <\!-- sahifa sxemasini yozing -->\n\n</body>\n</html>",
+  c: [["['header','main','footer'].every(t=>doc.querySelector(t))", "header, main va footer bo'lishi kerak"],
+      ["!!doc.querySelector('aside')", "<aside> (yon panel) yo'q"],
+      ["doc.querySelectorAll('main section').length>=2", "<main> ichida 2 ta <section> bo'lsin"],
+      ["(()=>{const s=[...doc.querySelectorAll('section')];return s.length>0&&s.every(x=>x.querySelector('h2'))})()", "Har bir <section> da <h2> bo'lishi kerak"]]
+},
+"AC2.1": {
+  t: "HTML asoslari: «Men haqimda» sahifasi",
+  v: ["<h1> sarlavha va kamida bitta <h2> bo'lsin", "Kamida 3 ta bandli ro'yxat (<ul> yoki <ol>) bo'lsin", "alt atributi to'ldirilgan rasm (<img>) bo'lsin", "Kamida 2 qator va 2 ustunli jadval (<table>) bo'lsin"],
+  s: "<!DOCTYPE html>\n<html lang=\"uz\">\n<head>\n  <meta charset=\"UTF-8\">\n  <title>Men haqimda</title>\n</head>\n<body>\n  <\!-- shu yerga yozing (rasm uchun: img/men.png) -->\n\n</body>\n</html>",
+  c: [["!!doc.querySelector('h1')&&!!doc.querySelector('h2')", "<h1> va <h2> bo'lishi kerak"],
+      ["[...doc.querySelectorAll('ul,ol')].some(l=>l.querySelectorAll('li').length>=3)", "3 ta bandli ro'yxat yo'q"],
+      ["[...doc.querySelectorAll('img')].some(i=>(i.getAttribute('alt')||'').trim().length>0)", "alt atributi to'ldirilgan rasm yo'q"],
+      ["[...doc.querySelectorAll('table')].some(t=>t.querySelectorAll('tr').length>=2&&t.querySelector('tr').children.length>=2)", "2×2 dan kam bo'lmagan jadval yo'q"]]
+},
+"AC2.2": {
+  t: "Semantik teglar: yangilik sahifasi",
+  v: ["Yangilik <main> ichidagi <article> da bo'lsin", "<article> ichida <h2> sarlavha va <time> sana bo'lsin", "Rasm <figure> ichida, izohi <figcaption> bilan bo'lsin", "Sahifada <div> ishlatilmasin (faqat semantik teglar)"],
+  s: "<!DOCTYPE html>\n<html lang=\"uz\">\n<head>\n  <meta charset=\"UTF-8\">\n  <title>Yangiliklar</title>\n</head>\n<body>\n  <header><h1>Texnikum yangiliklari</h1></header>\n  <\!-- yangilikni semantik teglar bilan yozing -->\n\n</body>\n</html>",
+  c: [["!!doc.querySelector('main article')", "<main> ichida <article> yo'q"],
+      ["!!doc.querySelector('article h2')&&!!doc.querySelector('article time')", "<article> ichida <h2> va <time> bo'lsin"],
+      ["!!doc.querySelector('figure img')&&!!doc.querySelector('figure figcaption')", "<figure>, <img> va <figcaption> bo'lsin"],
+      ["!!doc.querySelector('main article')&&!doc.querySelector('body div')", "<div> o'rniga semantik teg ishlating"]]
+},
+"AC2.3": {
+  t: "Sahifa tuzilmasi: aloqa formasi",
+  v: ["<form> ichida «Ism» uchun <label> va matn maydoni (<input>) bo'lsin", "type=\"email\" maydon bo'lsin va u majburiy (required) bo'lsin", "Kamida 2 variantli tanlash ro'yxati (<select>) bo'lsin", "type=\"submit\" tugma bo'lsin"],
+  s: "<!DOCTYPE html>\n<html lang=\"uz\">\n<head>\n  <meta charset=\"UTF-8\">\n  <title>Aloqa</title>\n</head>\n<body>\n  <h1>Biz bilan bog'laning</h1>\n  <\!-- formani yozing -->\n\n</body>\n</html>",
+  c: [["!!doc.querySelector('form label')&&!!doc.querySelector('form input')", "<form> ichida <label> va <input> bo'lsin"],
+      ["!!doc.querySelector('form input[type=email][required]')", "required belgili email maydoni yo'q"],
+      ["[...doc.querySelectorAll('form select')].some(s=>s.options.length>=2)", "2 variantli <select> yo'q"],
+      ["!!doc.querySelector('form [type=submit]')", "type=\"submit\" tugma yo'q"]]
+},
+"AC3.1": {
+  t: "CSS asoslari: kartochka bezagi",
+  v: ["h1 rangi qizil (red) bo'lsin", "Barcha p larning shrift o'lchami 18px bo'lsin", ".card klassiga 20px ichki chekinish (padding) bering", ".card burchaklari 12px yumaloq (border-radius) bo'lsin"],
+  s: "<!DOCTYPE html>\n<html lang=\"uz\">\n<head>\n  <meta charset=\"UTF-8\">\n  <title>CSS</title>\n  <style>\n    .card { background: #eef; }\n    /* stillarni yozing */\n\n  </style>\n</head>\n<body>\n  <h1>Kartochka</h1>\n  <div class=\"card\">\n    <p>Bu oddiy kartochka.</p>\n  </div>\n</body>\n</html>",
+  c: [["win.getComputedStyle(doc.querySelector('h1')).color==='rgb(255, 0, 0)'", "h1 rangi qizil emas"],
+      ["win.getComputedStyle(doc.querySelector('p')).fontSize==='18px'", "p shrifti 18px emas"],
+      ["win.getComputedStyle(doc.querySelector('.card')).paddingTop==='20px'", ".card padding 20px emas"],
+      ["win.getComputedStyle(doc.querySelector('.card')).borderTopLeftRadius==='12px'", ".card border-radius 12px emas"]]
+},
+"AC3.2": {
+  t: "Layout: Flexbox menyu va Grid kartochkalar",
+  v: [".nav ni flex qiling (display: flex)", ".nav elementlari chetlarga yoyilsin (justify-content: space-between)", ".grid ni 3 ustunli grid qiling", ".grid kataklari orasida 16px masofa (gap) bo'lsin"],
+  s: "<!DOCTYPE html>\n<html lang=\"uz\">\n<head>\n  <meta charset=\"UTF-8\">\n  <title>Layout</title>\n  <style>\n    .grid div { background: #dbeafe; padding: 20px; }\n    /* stillarni yozing */\n\n  </style>\n</head>\n<body>\n  <nav class=\"nav\"><a href=\"#\">Logo</a><a href=\"#\">Bosh sahifa</a><a href=\"#\">Aloqa</a></nav>\n  <div class=\"grid\"><div>1</div><div>2</div><div>3</div><div>4</div><div>5</div><div>6</div></div>\n</body>\n</html>",
+  c: [["win.getComputedStyle(doc.querySelector('.nav')).display==='flex'", ".nav display: flex emas"],
+      ["win.getComputedStyle(doc.querySelector('.nav')).justifyContent==='space-between'", "justify-content: space-between yo'q"],
+      ["(()=>{const s=win.getComputedStyle(doc.querySelector('.grid'));return s.display==='grid'&&s.gridTemplateColumns.trim().split(/\\s+/).length===3})()", ".grid 3 ustunli grid emas"],
+      ["win.getComputedStyle(doc.querySelector('.grid')).columnGap==='16px'", "gap 16px emas"]]
+},
+"AC3.3": {
+  t: "Responsiv dizayn: mobilga moslash",
+  v: ["<head> ga viewport meta tegini qo'shing", "Rasmlar konteynerdan chiqmasin: img { max-width: 100% }", "@media (max-width: 600px) so'rovini yozing", "Media so'rov ichida .grid bitta ustunga o'tsin (grid-template-columns: 1fr)"],
+  s: "<!DOCTYPE html>\n<html lang=\"uz\">\n<head>\n  <meta charset=\"UTF-8\">\n  <title>Responsiv</title>\n  <style>\n    .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }\n    .grid div { background: #fde68a; padding: 20px; }\n    /* stillarni yozing */\n\n  </style>\n</head>\n<body>\n  <img src=\"img/banner.png\" alt=\"Banner\">\n  <div class=\"grid\"><div>1</div><div>2</div><div>3</div></div>\n</body>\n</html>",
+  c: [["/<meta[^>]+name=[\"']viewport[\"'][^>]+width=device-width/i.test(code)", "viewport meta tegi yo'q"],
+      ["win.getComputedStyle(doc.querySelector('img')).maxWidth==='100%'", "img max-width: 100% emas"],
+      ["/@media[^{]*max-width\\s*:\\s*600px/i.test(code)", "@media (max-width: 600px) yo'q"],
+      ["/@media[^{]*600px[^{]*\\{[^@]*\\.grid\\s*\\{[^}]*grid-template-columns\\s*:\\s*1fr/i.test(code)", "media ichida .grid 1fr ga o'tmadi"]]
+},
+"AC4.1": {
+  t: "JavaScript asoslari: funksiya, shart va sikl",
+  v: ["yigindi(a, b) funksiyasi ikki son yig'indisini qaytarsin", "juftmi(n) funksiyasi son juft bo'lsa true, toq bo'lsa false qaytarsin", "juftlarSoni(massiv) funksiyasi massivdagi juft sonlar sonini sikl bilan sanasin", "#natija ga juftlarSoni([1,2,3,4,6]) natijasini yozing"],
+  s: "<!DOCTYPE html>\n<html lang=\"uz\">\n<head>\n  <meta charset=\"UTF-8\">\n  <title>JS</title>\n</head>\n<body>\n  <p>Natija: <b id=\"natija\"></b></p>\n<script>\n// funksiyalarni yozing\n\n<\/script>\n</body>\n</html>",
+  c: [["typeof win.yigindi==='function'&&win.yigindi(2,3)===5&&win.yigindi(-1,1)===0", "yigindi(2,3) 5 qaytarmadi"],
+      ["typeof win.juftmi==='function'&&win.juftmi(4)===true&&win.juftmi(7)===false", "juftmi(4)=true, juftmi(7)=false bo'lishi kerak"],
+      ["typeof win.juftlarSoni==='function'&&win.juftlarSoni([2,4,5])===2&&win.juftlarSoni([1,3])===0", "juftlarSoni noto'g'ri sanayapti"],
+      ["doc.querySelector('#natija').textContent.trim()==='3'", "#natija da 3 chiqishi kerak"]]
+},
+"AC4.2": {
+  t: "DOM bilan ishlash: Kodi robot",
+  v: ["(42+43) Robotni toping (#robot) va fonini yashil (green) qiling", "(43) Ism (#ism) matnini «Kodi-2» ga almashtiring va robotni doira qiling (borderRadius = '50%')", "(44) Robot tepasiga (#tepa) 🎩 belgili span qo'shing", "(45) Ro'yxatga (#vazifalar) «Poygada yutish» degan li qo'shing"],
+  s: "<!DOCTYPE html>\n<html lang=\"uz\">\n<head>\n  <meta charset=\"UTF-8\">\n  <title>Kodi</title>\n  <style>\n    body { font-family: Arial; display: flex; flex-direction: column; align-items: center; }\n    #tepa { font-size: 44px; min-height: 52px; }\n    #robot { width: 120px; height: 120px; background: #6366F1; border-radius: 16px; }\n  </style>\n</head>\n<body>\n  <h2 id=\"ism\">Kodi</h2>\n  <div id=\"tepa\"></div>\n  <div id=\"robot\"></div>\n  <ul id=\"vazifalar\">\n    <li>Zaryad olish</li>\n  </ul>\n<script>\n// kodingizni shu yerga yozing\n\n<\/script>\n</body>\n</html>",
+  c: [["win.getComputedStyle(doc.querySelector('#robot')).backgroundColor==='rgb(0, 128, 0)'", "Robot foni yashil (green) emas"],
+      ["doc.querySelector('#ism').textContent.trim()==='Kodi-2'&&/^50%$/.test(doc.querySelector('#robot').style.borderRadius)", "Ism «Kodi-2» emas yoki robot doira emas (borderRadius = '50%')"],
+      ["[...doc.querySelectorAll('#tepa span')].some(s=>s.textContent.includes('🎩'))", "#tepa ichida 🎩 belgili span yo'q"],
+      ["[...doc.querySelectorAll('#vazifalar li')].some(l=>l.textContent.trim().toLowerCase()==='poygada yutish')", "«Poygada yutish» li qo'shilmagan"]],
+  yech: "const robot = document.querySelector('#robot');\nrobot.style.background = 'green';\ndocument.querySelector('#ism').textContent = 'Kodi-2';\nrobot.style.borderRadius = '50%';\nconst s = document.createElement('span');\ns.textContent = '🎩';\ndocument.querySelector('#tepa').append(s);\nconst li = document.createElement('li');\nli.textContent = 'Poygada yutish';\ndocument.querySelector('#vazifalar').append(li);"
+},
+"AC4.3": {
+  t: "Dinamik funksiyalar: modal oyna va taymer",
+  v: ["#och tugmasi bosilganda #modal ko'rinsin (display: block)", "#yop tugmasi bosilganda #modal yashirinsin (display: none)", "#start bosilganda 1 soniyadan keyin (setTimeout) #xabar ga «Tayyor!» yozilsin", "#keyingi tugmasi bosilganda #slayd matni «1/3» → «2/3» → «3/3» bo'lib o'zgarsin"],
+  s: "<!DOCTYPE html>\n<html lang=\"uz\">\n<head>\n  <meta charset=\"UTF-8\">\n  <title>Dinamik</title>\n  <style>\n    #modal { display: none; background: #fef3c7; padding: 20px; margin: 10px 0; }\n  </style>\n</head>\n<body>\n  <button id=\"och\">Ochish</button>\n  <div id=\"modal\">Modal oyna <button id=\"yop\">✕</button></div>\n  <button id=\"start\">Start</button> <span id=\"xabar\"></span>\n  <p><button id=\"keyingi\">Keyingi ›</button> <b id=\"slayd\">1/3</b></p>\n<script>\n// kodingizni yozing\n\n<\/script>\n</body>\n</html>",
+  c: [["(()=>{doc.querySelector('#och').click();return win.getComputedStyle(doc.querySelector('#modal')).display!=='none'})()", "#och bosilganda modal ochilmadi"],
+      ["(()=>{const m=doc.querySelector('#modal');doc.querySelector('#och').click();const a=win.getComputedStyle(m).display!=='none';doc.querySelector('#yop').click();return a&&win.getComputedStyle(m).display==='none'})()", "#yop bosilganda modal yopilmadi"],
+      ["(async()=>{doc.querySelector('#start').click();await new Promise(r=>setTimeout(r,1300));return /Tayyor!/.test(doc.querySelector('#xabar').textContent)})()", "1 soniyadan keyin «Tayyor!» chiqmadi"],
+      ["(()=>{const b=doc.querySelector('#keyingi'),s=doc.querySelector('#slayd');b.click();const a=s.textContent.trim();b.click();return a==='2/3'&&s.textContent.trim()==='3/3'})()", "Slayd hisoblagichi 2/3, 3/3 bo'lmadi"]]
+},
+"AC5.1": {
+  t: "Eventlar: salomlashuvchi sahifa",
+  v: ["#ism maydoniga yozilganda (input) #salom da «Salom, <ism>!» chiqsin", "#rejim tugmasi bosilganda body ga «dark» klassi qo'shilsin/olinsin (toggle)", "#vazifa maydonida Enter bosilganda (keydown) #royxat ga yangi li qo'shilsin", "#box ustiga sichqoncha kelganda (mouseenter) uning matni «Salom!» bo'lsin"],
+  s: "<!DOCTYPE html>\n<html lang=\"uz\">\n<head>\n  <meta charset=\"UTF-8\">\n  <title>Eventlar</title>\n  <style>\n    .dark { background: #111; color: #eee; }\n    #box { width: 100px; height: 60px; background: #a7f3d0; }\n  </style>\n</head>\n<body>\n  <input id=\"ism\" placeholder=\"Ismingiz\"> <b id=\"salom\"></b>\n  <p><button id=\"rejim\">🌙 Rejim</button></p>\n  <input id=\"vazifa\" placeholder=\"Vazifa + Enter\">\n  <ul id=\"royxat\"></ul>\n  <div id=\"box\"></div>\n<script>\n// hodisalarni yozing\n\n<\/script>\n</body>\n</html>",
+  c: [["(()=>{const i=doc.querySelector('#ism');i.value='Ali';i.dispatchEvent(new win.Event('input',{bubbles:true}));return doc.querySelector('#salom').textContent.trim()==='Salom, Ali!'})()", "Yozilganda «Salom, Ali!» chiqmadi"],
+      ["(()=>{const b=doc.body,r=doc.querySelector('#rejim');const a=b.classList.contains('dark');r.click();const c=b.classList.contains('dark');r.click();return a!==c&&b.classList.contains('dark')===a})()", "#rejim body da dark klassini toggle qilmadi"],
+      ["(()=>{const v=doc.querySelector('#vazifa'),u=doc.querySelector('#royxat');const n=u.children.length;v.value='Test';v.dispatchEvent(new win.KeyboardEvent('keydown',{key:'Enter',bubbles:true}));return u.children.length===n+1})()", "Enter bosilganda li qo'shilmadi"],
+      ["(()=>{const b=doc.querySelector('#box');b.dispatchEvent(new win.MouseEvent('mouseenter'));return b.textContent.trim()==='Salom!'})()", "mouseenter da matn «Salom!» bo'lmadi"]]
+},
+"AC5.2": {
+  t: "Formalar: ro'yxatdan o'tish tekshiruvi",
+  v: ["Forma yuborilganda sahifa yangilanmasin (e.preventDefault())", "Email ichida @ bo'lmasa #xato ga «Email noto'g'ri» yozilsin", "Parol 6 belgidan qisqa bo'lsa #xato ga «Parol qisqa» yozilsin", "Hammasi to'g'ri bo'lsa #ok ga «Ro'yxatdan o'tdingiz» yozilsin, #xato bo'shatilsin"],
+  s: "<!DOCTYPE html>\n<html lang=\"uz\">\n<head>\n  <meta charset=\"UTF-8\">\n  <title>Forma</title>\n</head>\n<body>\n  <form id=\"f\">\n    <input id=\"email\" placeholder=\"Email\">\n    <input id=\"parol\" type=\"password\" placeholder=\"Parol\">\n    <button type=\"submit\">Yuborish</button>\n  </form>\n  <p id=\"xato\" style=\"color:red\"></p>\n  <p id=\"ok\" style=\"color:green\"></p>\n<script>\n// tekshiruvni yozing\n\n<\/script>\n</body>\n</html>",
+  c: [["(()=>{const e=new win.Event('submit',{cancelable:true,bubbles:true});doc.querySelector('#f').dispatchEvent(e);return e.defaultPrevented})()", "e.preventDefault() ishlatilmagan"],
+      ["(()=>{doc.querySelector('#email').value='aligmail.com';doc.querySelector('#parol').value='123456';doc.querySelector('#f').dispatchEvent(new win.Event('submit',{cancelable:true,bubbles:true}));return /email noto/i.test(doc.querySelector('#xato').textContent)})()", "@ siz email uchun «Email noto'g'ri» chiqmadi"],
+      ["(()=>{doc.querySelector('#email').value='ali@gmail.com';doc.querySelector('#parol').value='123';doc.querySelector('#f').dispatchEvent(new win.Event('submit',{cancelable:true,bubbles:true}));return /parol qisqa/i.test(doc.querySelector('#xato').textContent)})()", "Qisqa parol uchun «Parol qisqa» chiqmadi"],
+      ["(()=>{doc.querySelector('#email').value='ali@gmail.com';doc.querySelector('#parol').value='123456';doc.querySelector('#f').dispatchEvent(new win.Event('submit',{cancelable:true,bubbles:true}));return /ro.yxatdan o.tdingiz/i.test(doc.querySelector('#ok').textContent)&&doc.querySelector('#xato').textContent.trim()===''})()", "To'g'ri ma'lumotda #ok chiqmadi yoki #xato bo'shamadi"]]
+},
+"AC5.3": {
+  t: "UI/UX: bildirishnoma va yuklanish",
+  v: ["#saqla bosilganda #toast ga «show» klassi qo'shilsin", "#toast matni «Saqlandi ✓» bo'lsin", "2 soniyadan keyin «show» klassi olib tashlansin (setTimeout)", "#saqla bosilganda tugma vaqtincha nofaol (disabled) bo'lsin"],
+  s: "<!DOCTYPE html>\n<html lang=\"uz\">\n<head>\n  <meta charset=\"UTF-8\">\n  <title>Toast</title>\n  <style>\n    #toast { position: fixed; bottom: 20px; right: 20px; background: #16a34a; color: #fff; padding: 12px 18px; border-radius: 8px; opacity: 0; transition: .3s; }\n    #toast.show { opacity: 1; }\n  </style>\n</head>\n<body>\n  <button id=\"saqla\">💾 Saqlash</button>\n  <div id=\"toast\"></div>\n<script>\n// kodingizni yozing\n\n<\/script>\n</body>\n</html>",
+  c: [["(()=>{doc.querySelector('#saqla').click();return doc.querySelector('#toast').classList.contains('show')})()", "#toast ga show klassi qo'shilmadi"],
+      ["/Saqlandi/.test(doc.querySelector('#toast').textContent)", "#toast matni «Saqlandi ✓» emas"],
+      ["(async()=>{const t=doc.querySelector('#toast');doc.querySelector('#saqla').disabled=false;doc.querySelector('#saqla').click();const a=t.classList.contains('show');await new Promise(r=>setTimeout(r,2300));return a&&!t.classList.contains('show')})()", "2 soniyadan keyin show olinmadi"],
+      ["/disabled\\s*=\\s*true/.test(code)", "tugma disabled qilinmagan"]]
+},
+"AC6.1": {
+  t: "Frontend vositalari: CSS o'zgaruvchilari (Sass g'oyasi)",
+  v: [":root da --asosiy rang o'zgaruvchisini e'lon qiling", "h1 rangi var(--asosiy) bo'lsin", "button foni var(--asosiy) bo'lsin", "--asosiy qiymati #2563eb bo'lsin (h1 ko'k bo'ladi)"],
+  s: "<!DOCTYPE html>\n<html lang=\"uz\">\n<head>\n  <meta charset=\"UTF-8\">\n  <title>O'zgaruvchilar</title>\n  <style>\n    button { color: #fff; border: none; padding: 10px 18px; }\n    /* o'zgaruvchilarni yozing */\n\n  </style>\n</head>\n<body>\n  <h1>Brend rangi</h1>\n  <button>Tugma</button>\n</body>\n</html>",
+  c: [["/:root\\s*\\{[^}]*--asosiy\\s*:/.test(code)", ":root da --asosiy yo'q"],
+      ["/h1\\s*\\{[^}]*color\\s*:\\s*var\\(\\s*--asosiy\\s*\\)/.test(code)", "h1 da var(--asosiy) ishlatilmagan"],
+      ["/button\\s*\\{[^}]*background(-color)?\\s*:\\s*var\\(\\s*--asosiy\\s*\\)/.test(code)", "button da var(--asosiy) ishlatilmagan"],
+      ["win.getComputedStyle(doc.querySelector('h1')).color==='rgb(37, 99, 235)'", "--asosiy qiymati #2563eb emas"]]
+},
+"AC6.2": {
+  t: "UI framework: Bootstrap tuzilmasi",
+  v: ["Bootstrap ulang: <link> bilan bootstrap CSS", "class=\"container\" ichida class=\"row\" bo'lsin", "row ichida 3 ta class=\"col-md-4\" ustun bo'lsin", "Har bir ustunda class=\"card\" va class=\"btn btn-primary\" tugma bo'lsin"],
+  s: "<!DOCTYPE html>\n<html lang=\"uz\">\n<head>\n  <meta charset=\"UTF-8\">\n  <title>Bootstrap</title>\n  <\!-- Bootstrap CSS ni ulang -->\n\n</head>\n<body>\n  <\!-- container > row > col-md-4 × 3 -->\n\n</body>\n</html>",
+  c: [["/<link[^>]+bootstrap[^>]*\\.css/i.test(code)", "Bootstrap CSS ulanmagan"],
+      ["!!doc.querySelector('.container .row')", ".container ichida .row yo'q"],
+      ["doc.querySelectorAll('.row > .col-md-4').length===3", ".row ichida 3 ta .col-md-4 bo'lishi kerak"],
+      ["(()=>{const c=[...doc.querySelectorAll('.col-md-4')];return c.length===3&&c.every(x=>x.querySelector('.card')&&x.querySelector('.btn.btn-primary'))})()", "Har ustunda .card va .btn.btn-primary bo'lsin"]]
+},
+"AC6.3": {
+  t: "Loyihalash: mini landing sahifa",
+  v: ["<header> ichida class=\"logo\" element bo'lsin", "class=\"hero\" bo'limida <h1> va tugma (<button> yoki <a class=\"btn\">) bo'lsin", "Kamida 3 ta .card, har birida <h3> va <p> bo'lsin", "<footer> da © va joriy yil (2026) bo'lsin"],
+  s: "<!DOCTYPE html>\n<html lang=\"uz\">\n<head>\n  <meta charset=\"UTF-8\">\n  <title>Landing</title>\n  <style>\n    body { font-family: Arial; margin: 0; }\n    .cards { display: flex; gap: 10px; padding: 10px; }\n    .card { flex: 1; background: #f1f5f9; padding: 12px; }\n  </style>\n</head>\n<body>\n  <\!-- loyihani yozing -->\n\n</body>\n</html>",
+  c: [["!!doc.querySelector('header .logo')", "<header> ichida .logo yo'q"],
+      ["!!doc.querySelector('.hero h1')&&!!doc.querySelector('.hero button, .hero a.btn')", ".hero da <h1> va tugma bo'lsin"],
+      ["(()=>{const c=[...doc.querySelectorAll('.card')];return c.length>=3&&c.every(x=>x.querySelector('h3')&&x.querySelector('p'))})()", "3 ta .card (h3 + p) yo'q"],
+      ["(()=>{const f=doc.querySelector('footer');return !!f&&f.textContent.includes('©')&&f.textContent.includes('2026')})()", "<footer> da © 2026 yo'q"]]
+},
+"AC7.1": {
+  t: "Testlash: test holatlarini yozish",
+  v: ["test(nom, haqiqiy, kutilgan) funksiyasini yozing", "Natija to'g'ri bo'lsa #hisobot ga «✔ PASS: nom» li qo'shilsin", "Noto'g'ri bo'lsa «✘ FAIL: nom» li qo'shilsin", "narx() funksiyasi uchun kamida 3 ta test chaqiring"],
+  s: "<!DOCTYPE html>\n<html lang=\"uz\">\n<head>\n  <meta charset=\"UTF-8\">\n  <title>Testlar</title>\n</head>\n<body>\n  <h2>Test hisoboti</h2>\n  <ul id=\"hisobot\"></ul>\n<script>\nfunction narx(soni, bahosi) { return soni * bahosi; }\n// test funksiyasi va test holatlarini yozing\n\n<\/script>\n</body>\n</html>",
+  c: [["typeof win.test==='function'", "test funksiyasi yo'q"],
+      ["(()=>{const u=doc.querySelector('#hisobot'),n=u.children.length;win.test('a',2,2);const l=u.children[n];return !!l&&/PASS/.test(l.textContent)})()", "To'g'ri natijada PASS chiqmadi"],
+      ["(()=>{const u=doc.querySelector('#hisobot'),n=u.children.length;win.test('b',1,2);const l=u.children[n];return !!l&&/FAIL/.test(l.textContent)})()", "Noto'g'ri natijada FAIL chiqmadi"],
+      ["(code.match(/test\\s*\\(\\s*['\"]/g)||[]).length>=3", "3 ta test holati chaqirilmagan"]]
+},
+"AC7.2": {
+  t: "Xatolarni topish va tuzatish",
+  v: ["Tugma bosilganda hisoblagich oshmayapti — hodisa nomidagi xatoni tuzating", "kvadrat(3) 9 qaytarishi kerak — formuladagi xatoni tuzating", "Ism chiqmayapti — selektordagi xatoni tuzating (#ism)", "yigindi([1,2,3]) 6 bo'lishi kerak — sikl chegarasidagi xatoni tuzating"],
+  s: "<!DOCTYPE html>\n<html lang=\"uz\">\n<head>\n  <meta charset=\"UTF-8\">\n  <title>Xatolar</title>\n</head>\n<body>\n  <h2 id=\"ism\"></h2>\n  <button id=\"btn\">+1</button> <b id=\"son\">0</b>\n<script>\n// Bu kodda 4 ta xato bor. Topib tuzating!\nfunction kvadrat(n) {\n  return n + n;\n}\nfunction yigindi(arr) {\n  let s = 0;\n  for (let i = 0; i <= arr.length; i++) {\n    s += arr[i];\n  }\n  return s;\n}\nlet son = 0;\ndocument.querySelector('#btn').addEventListener('Click', () => {\n  son++;\n  document.querySelector('#son').textContent = son;\n});\ndocument.querySelector('.ism').textContent = 'Kodi';\n<\/script>\n</body>\n</html>",
+  c: [["(()=>{doc.querySelector('#btn').click();return doc.querySelector('#son').textContent.trim()==='1'})()", "Bosilganda son oshmadi ('click' kichik harfda)"],
+      ["typeof win.kvadrat==='function'&&win.kvadrat(3)===9&&win.kvadrat(4)===16", "kvadrat(3) 9 emas"],
+      ["doc.querySelector('#ism').textContent.trim()==='Kodi'", "#ism ga «Kodi» yozilmadi"],
+      ["typeof win.yigindi==='function'&&win.yigindi([1,2,3])===6", "yigindi([1,2,3]) 6 emas"]]
+},
+"AC7.3": {
+  t: "Optimallashtirish: tez yuklanadigan sahifa",
+  v: ["Rasmga loading=\"lazy\" qo'shing", "Rasmga width va height atributlarini yozing", "Rasm formati .webp bo'lsin", "#list ga 100 ta li ni bitta DocumentFragment orqali qo'shing"],
+  s: "<!DOCTYPE html>\n<html lang=\"uz\">\n<head>\n  <meta charset=\"UTF-8\">\n  <title>Tezlik</title>\n</head>\n<body>\n  <img src=\"img/katta-rasm.png\" alt=\"Rasm\">\n  <ul id=\"list\"></ul>\n<script>\n// 100 ta li ni optimal qo'shing\n\n<\/script>\n</body>\n</html>",
+  c: [["(()=>{const i=doc.querySelector('img');return !!i&&i.getAttribute('loading')==='lazy'})()", "loading=\"lazy\" yo'q"],
+      ["(()=>{const i=doc.querySelector('img');return !!i&&i.hasAttribute('width')&&i.hasAttribute('height')})()", "width va height atributlari yo'q"],
+      ["/<img[^>]+src\\s*=\\s*[\"'][^\"']+\\.webp[\"']/i.test(code)", "Rasm .webp formatida emas"],
+      ["/createDocumentFragment/.test(code)&&doc.querySelectorAll('#list li').length===100", "DocumentFragment bilan 100 ta li qo'shilmagan"]]
+}
+};
+
+</script>
+<script>
+/* ==== fx5.js: «⭐ Indikator topshiriqlari» — har bir indikator (AC) oxirida amaliy topshiriq ==== */
+(function(){
+const IT = window.INDT || {};
+if (!Object.keys(IT).length) return;
+const L = RES.L;
+const lastOf = ac => { const ls = L.filter(x=>x.ac===ac); return ls.length ? ls[ls.length-1] : null; };
+const isLast = x => !!IT[x.ac] && lastOf(x.ac) && lastOf(x.ac).n===x.n;
+const MZ = ac => ac+' indikator topshirigʻi';
+const doneInd = ac => (S.log||[]).some(r=>r.tur==='amaliy' && r.mavzu===MZ(ac) && r.ok===r.jami);
+const triedInd = ac => (S.log||[]).filter(r=>r.tur==='amaliy' && r.mavzu===MZ(ac));
+const TAB = '⭐ Indikator topshirigʻi';
+
+/* 1) tab: indikatorning oxirgi mavzusida */
+const _tabsFor = window.tabsFor;
+window.tabsFor = x => { const T = _tabsFor(x); return isLast(x) ? T.concat([[TAB, tInd, 1]]) : T; };
+
+/* 2) natija: «amaliy» turi, mavzu = «AC… indikator topshirigʻi» */
+const _log = window.logResult;
+window.logResult = function(tur, n, ok, jami, mz, dl){
+  if (window._indAC && tur==='topshiriq'){ const ac=window._indAC; S.indok=S.indok||{}; if(ok===jami) S.indok[ac]=1; return _log('amaliy', n, ok, jami, MZ(ac), dl); }
+  return _log(tur, n, ok, jami, mz, dl);
+};
+const _editor = window.editor;
+window.editor = function(){ window._indAC = null; return _editor.apply(this, arguments); };
+
+function tInd(x){
+  const ac = x.ac, d = IT[ac], tr = triedInd(ac), best = tr.reduce((m,r)=>Math.max(m,r.ok),0);
+  $('#tab').innerHTML = `<div class="indh"><div class="indb">⭐ ${esc(ac)}</div><div><h3>Indikator boʻyicha amaliy topshiriq: ${esc(d.t)}</h3><p>${esc(x.acn)} — indikatorga kiruvchi barcha mavzular (${L.filter(y=>y.ac===ac).map(y=>y.n).join(', ')}) boʻyicha yakuniy amaliy ish. Natija oʻqituvchi jurnaliga <b>dalil (kodingiz)</b> bilan tushadi va indikator bahosiga qoʻshiladi.</p>${tr.length?`<p class="indr">Urinishlar: ${tr.length} · eng yaxshi natija: <b>${best}/${d.c.length}</b>${best===d.c.length?' ✅':''}</p>`:''}</div></div>
+  <ol class="indv">${d.v.map(v=>`<li>${esc(v)}</li>`).join('')}</ol>
+  <div class="task">⌨ Kodni chap oynada yozing — natija oʻng oynada darhol koʻrinadi. Tayyor boʻlgach <b>«✔ Tekshirish»</b> tugmasini bosing. Har bir bajarilgan vazifa ✔ bilan belgilanadi.</div>`;
+  editor(d.s, d.c, 'ind_'+ac);
+  window._indAC = ac;
+  const b = document.querySelector('.tbar .btn.g'); if (b) b.addEventListener('click', ()=>{ window._indAC = ac; }, true);
+}
+window.tInd = tInd;
+
+/* 3) gating: indikator topshirigʻi faqat shaxsiy kod bilan (nazariya/taqdimot sharti qoʻllanmaydi) */
+const _lesson = window.lesson;
+window.lesson = function(n, tab){
+  _lesson(n, tab);
+  const x = CUR, T = tabsFor(x), t = T[tab||0];
+  if (t && t[0]===TAB && !needKod(x) && $('#tab .gate')) tInd(x);
+};
+
+/* 4) alohida sahifa: #ind — barcha indikatorlar */
+function indPage(){
+  let h = `<h2 class="sec">⭐ Indikator boʻyicha amaliy topshiriqlar</h2><div class="task">Har bir indikator (AC) mavzulari tugagach, shu yerdagi amaliy topshiriqni bajaring. Topshiriq avtomatik tekshiriladi, natija va yozgan kodingiz oʻqituvchi jurnaliga dalil sifatida yuboriladi.</div>`;
+  for (const lo in R.LO){
+    const acs = [...new Set(L.filter(x=>x.lo===lo).map(x=>x.ac))].filter(a=>IT[a]);
+    if (!acs.length) continue;
+    h += `<div class="lo"><div class="lohead"><div class="num">${LOI[lo]} ${lo}</div><h3>${esc(R.LO[lo])}</h3></div><div class="lgrid">`;
+    for (const ac of acs){
+      const x = lastOf(ac), ok = doneInd(ac), tr = triedInd(ac).length;
+      h += `<div class="les indc" onclick="indGo('${ac}')"><span class="no"><b style="background:#f59f00;color:#fff;border-radius:6px;padding:1px 7px;margin-right:6px">⭐ ${esc(ac)}</b>${L.filter(y=>y.ac===ac).map(y=>y.n).join(', ')}-mavzular</span>${ok?'<span class="d">✅</span>':tr?'<span class="d">🔄</span>':''}<div class="t">${esc(IT[ac].t)}</div><div class="sm2">${esc(x.acn)}</div></div>`;
+    }
+    h += `</div></div>`;
+  }
+  $('#app').innerHTML = h;
+}
+window.indGo = ac => { const x = lastOf(ac); window._pt = tabsFor(x).findIndex(t=>t[0]===TAB); go('les', x.n); };
+const _route = window.route;
+window.route = function(){
+  const p = (location.hash.slice(1)||'home').split('/')[0];
+  if (p==='ind'){ document.querySelectorAll('#topnav button,#bnav button').forEach(b=>b.classList.toggle('on', b.dataset.p==='ind')); const mo=$('#more'); if(mo) mo.style.display='none'; indPage(); window.scrollTo(0,0); return; }
+  return _route();
+};
+window.addEventListener('hashchange', ()=>{ if((location.hash.slice(1)||'').split('/')[0]==='ind') window.route(); });
+
+/* 5) navigatsiya va bosh sahifa */
+const tn = document.getElementById('topnav');
+if (tn && !tn.querySelector('[data-p=ind]')){ const b=document.createElement('button'); b.dataset.p='ind'; b.textContent='⭐ Indikatorlar'; b.onclick=()=>go('ind'); const l=tn.querySelector('[data-p=list]'); l ? l.after(b) : tn.append(b); }
+const mi = document.querySelector('#more .in');
+if (mi && !mi.querySelector('.indm')){ const b=document.createElement('button'); b.className='indm'; b.textContent='⭐ Indikator topshiriqlari'; b.onclick=()=>go('ind'); mi.prepend(b); }
+const _home = window.home;
+window.home = function(){ _home(); const c = document.querySelector('#app .cta'); if (c && !c.querySelector('.indh2')) c.insertAdjacentHTML('beforeend', `<button class="btn indh2" style="background:#f59f00;color:#1f2937" onclick="go('ind')">⭐ Indikator topshiriqlari</button>`); };
+
+const st = document.createElement('style');
+st.textContent = `.indh{display:flex;gap:14px;align-items:flex-start;background:linear-gradient(135deg,#fff7e0,#ffe8b0);border:1px solid #f5c451;border-radius:16px;padding:14px 16px;margin-bottom:12px;color:#3b2f0b}
+.indh h3{margin:0 0 6px}.indh p{margin:4px 0;font-size:14px}.indb{flex:none;background:#f59f00;color:#fff;font-weight:800;border-radius:12px;padding:10px 12px;font-size:18px}
+.indr{color:#7a5a00}.indv{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px 12px 12px 34px;margin:0 0 12px}.indv li{margin:6px 0}
+.indc .sm2{font-size:12px;color:var(--mut);margin-top:4px}
+body.dark .indh{background:linear-gradient(135deg,#3a2c05,#4a3606);color:#ffe8b0;border-color:#7a5a00}`;
+document.head.append(st);
+if ((location.hash.slice(1)||'').split('/')[0]==='ind') setTimeout(()=>window.route(), 0);
 })();
 
 </script>
